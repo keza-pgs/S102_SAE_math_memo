@@ -217,6 +217,11 @@ st.textContent=`
 .hlw textarea{display:block;position:relative;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--tx);border:0;border-radius:8px;white-space:pre;overflow:auto;resize:vertical}
 .hlw textarea::selection{background:rgba(100,140,255,.35)}
 button.on,.pt{color:var(--act,#fff)!important}
+body{padding-bottom:72px}
+#uidock{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#uibox{display:none;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#uibox.show{display:flex}
+#uiopen{box-shadow:0 2px 8px rgba(0,0,0,.25)}
 `;
 document.head.appendChild(st);
 
@@ -266,16 +271,21 @@ document.addEventListener('scroll',e=>{
   if(t&&t.dataset&&t.dataset.ta){const p=t.previousElementSibling;if(p&&p.classList.contains('hl')){p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft}}
 },true);
 
-/* boutons : clair/sombre, couleurs du code, couleur d'accent */
-const rstBtn=document.getElementById('rst');
+/* panneau flottant en bas à droite */
 const bTheme=document.createElement('button');
 const bSyn=document.createElement('button');
 const lab=document.createElement('label');
-lab.style.cssText='display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mu)';
-lab.innerHTML='Couleur <input type="color" style="width:34px;height:30px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none;cursor:pointer">';
+lab.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--mu)';
+lab.innerHTML=`Couleur d'accent <input type="color" style="width:34px;height:30px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none;cursor:pointer">`;
 const acc=lab.querySelector('input');
-const bRes=document.createElement('button');bRes.textContent='↺';bRes.title="Couleur d'accent par défaut";
-[bTheme,bSyn,lab,bRes].forEach(el=>rstBtn.parentNode.insertBefore(el,rstBtn));
+const bRes=document.createElement('button');bRes.textContent='Couleur par défaut';
+const box=document.createElement('div');box.id='uibox';
+[bTheme,bSyn,lab,bRes].forEach(el=>box.appendChild(el));
+const bOpen=document.createElement('button');bOpen.id='uiopen';bOpen.textContent='Réglages';
+const dock=document.createElement('div');dock.id='uidock';
+dock.append(box,bOpen);
+document.body.appendChild(dock);
+bOpen.onclick=()=>box.classList.toggle('show');
 
 const effTheme=()=>document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
 function applyUI(){
@@ -287,7 +297,7 @@ function applyUI(){
     const v=[0,2,4].map(i=>parseInt(h.substr(i,2),16));
     r.style.setProperty('--act',(0.299*v[0]+0.587*v[1]+0.114*v[2])/255>0.62?'#111':'#fff');
   }else{r.style.removeProperty('--ac');r.style.removeProperty('--act')}
-  bTheme.textContent=effTheme()==='dark'?'☀️ Clair':'🌙 Sombre';
+  bTheme.textContent=effTheme()==='dark'?'Passer en clair':'Passer en sombre';
   bSyn.textContent='Couleurs code : '+(SYN?'on':'off');
   bSyn.classList.toggle('on',SYN);
   const cur=UI.accent||getComputedStyle(r).getPropertyValue('--ac').trim();
@@ -298,6 +308,24 @@ bSyn.onclick=()=>{SYN=!SYN;UI.syn=SYN;saveUI();applyUI();render()};
 acc.oninput=()=>{UI.accent=acc.value;saveUI();applyUI()};
 bRes.onclick=()=>{UI.accent=null;saveUI();applyUI()};
 applyUI();
+
+/* indentation automatique : Entrée garde l'indentation, +4 espaces après ":" */
+document.addEventListener('beforeinput',e=>{
+  const t=e.target;
+  if(!t||!t.dataset||!t.dataset.ta)return;
+  if(e.inputType!=='insertLineBreak'&&e.inputType!=='insertParagraph')return;
+  e.preventDefault();
+  const s=t.selectionStart,v=t.value;
+  const ls=s?v.lastIndexOf('\n',s-1)+1:0;
+  const line=v.slice(ls,s);
+  let ind=line.match(/^[ \t]*/)[0].replace(/\t/g,'    ');
+  if(/:\s*$/.test(line.replace(/#.*$/,'')))ind+='    ';
+  const ins='\n'+ind;
+  if(!document.execCommand('insertText',false,ins)){
+    t.setRangeText(ins,s,t.selectionEnd,'end');
+    t.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+});
 
 /* ---------- Surcharge de grade() et testBody() ---------- */
 window.grade=async function(n){
