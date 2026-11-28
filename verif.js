@@ -211,6 +211,7 @@ st.textContent=`
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--c-kw:#c586c0;--c-decl:#569cd6;--c-fn:#dcdcaa;--c-num:#b5cea8;--c-str:#ce9178;--c-cm:#6a9955;--c-var:#9cdcfe;--c-bi:#4ec9b0}}
 :root[data-theme="dark"]{--c-kw:#c586c0;--c-decl:#569cd6;--c-fn:#dcdcaa;--c-num:#b5cea8;--c-str:#ce9178;--c-cm:#6a9955;--c-var:#9cdcfe;--c-bi:#4ec9b0}
 .tk-kw{color:var(--c-kw)}.tk-decl{color:var(--c-decl)}.tk-fn{color:var(--c-fn)}.tk-num{color:var(--c-num)}
+.tk-err{color:#ef4444;background:rgba(239,68,68,.22);border-radius:2px}
 .tk-str{color:var(--c-str)}.tk-cm{color:var(--c-cm);font-style:italic}.tk-var{color:var(--c-var)}.tk-bi{color:var(--c-bi)}
 .hlw{position:relative;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
 .hlw pre.hl{position:absolute;inset:0;margin:0;padding:8px;overflow:hidden;pointer-events:none;box-sizing:border-box;color:var(--tx);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;tab-size:4;white-space:pre}
@@ -230,12 +231,14 @@ const KWD=new Set('def class lambda None True False'.split(' '));
 const BIN=new Set('range len abs print set list dict tuple sorted sum min max enumerate zip int str float bool map filter any all isinstance reversed'.split(' '));
 function hlPy(code){
   const re=/(#[^\n]*)|("""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|([\s\S])/g;
-  let out='',m,prev='';
+  const parts=[],raw=[],stack=[],PAIR={')':'(',']':'[','}':'{'};
+  const add=(h,r)=>{parts.push(h);raw.push(r)};
+  let m,prev='';
   while((m=re.exec(code))){
     const t=m[0];
-    if(m[1])out+='<span class="tk-cm">'+esc(t)+'</span>';
-    else if(m[2])out+='<span class="tk-str">'+esc(t)+'</span>';
-    else if(m[3])out+='<span class="tk-num">'+esc(t)+'</span>';
+    if(m[1])add('<span class="tk-cm">'+esc(t)+'</span>',t);
+    else if(m[2])add('<span class="tk-str">'+esc(t)+'</span>',t);
+    else if(m[3])add('<span class="tk-num">'+esc(t)+'</span>',t);
     else if(m[4]){
       let c;
       if(KWC.has(t))c='kw';
@@ -243,10 +246,18 @@ function hlPy(code){
       else if(prev==='def'||code[re.lastIndex]==='(')c=BIN.has(t)?'bi':'fn';
       else if(BIN.has(t))c='bi';
       else c='var';
-      out+='<span class="tk-'+c+'">'+esc(t)+'</span>';prev=t;
-    }else{out+=esc(t);if(!/\s/.test(t))prev=t}
+      add('<span class="tk-'+c+'">'+esc(t)+'</span>',t);prev=t;
+    }else{
+      if(t==='('||t==='['||t==='{'){stack.push(parts.length);add(esc(t),t)}
+      else if(t===')'||t===']'||t==='}'){
+        if(stack.length&&raw[stack[stack.length-1]]===PAIR[t]){stack.pop();add(esc(t),t)}
+        else add('<span class="tk-err">'+esc(t)+'</span>',t);
+      }else add(esc(t),t);
+      if(!/\s/.test(t))prev=t;
+    }
   }
-  return out;
+  stack.forEach(i=>{parts[i]='<span class="tk-err">'+esc(raw[i])+'</span>'});
+  return parts.join('');
 }
 
 /* colore le code affiché en modes Étude / Rappel et les exemples de test */
@@ -317,21 +328,45 @@ acc.oninput=()=>{UI.accent=acc.value;saveUI();applyUI()};
 bRes.onclick=()=>{UI.accent=null;saveUI();applyUI()};
 applyUI();
 
-/* indentation automatique : Entrée garde l'indentation, +4 espaces après ":" */
+/* aides à la frappe : indentation auto, fermeture auto des ( [ { " ', retour arrière par blocs de 4 espaces */
+const CLOSE={'(':')','[':']','{':'}','"':'"',"'":"'"};
+const insTxt=(t,txt)=>{
+  const s=t.selectionStart,e=t.selectionEnd;
+  if(!document.execCommand('insertText',false,txt)){
+    t.setRangeText(txt,s,e,'end');
+    t.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+};
+const delTxt=(t,a,b)=>{
+  t.setSelectionRange(a,b);
+  if(!document.execCommand('delete')){
+    t.setRangeText('',a,b,'end');
+    t.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+};
 document.addEventListener('beforeinput',e=>{
   const t=e.target;
-  if(!t||!t.dataset||!t.dataset.ta)return;
-  if(e.inputType!=='insertLineBreak'&&e.inputType!=='insertParagraph')return;
-  e.preventDefault();
-  const s=t.selectionStart,v=t.value;
-  const ls=s?v.lastIndexOf('\n',s-1)+1:0;
-  const line=v.slice(ls,s);
-  let ind=line.match(/^[ \t]*/)[0].replace(/\t/g,'    ');
-  if(/:\s*$/.test(line.replace(/#.*$/,'')))ind+='    ';
-  const ins='\n'+ind;
-  if(!document.execCommand('insertText',false,ins)){
-    t.setRangeText(ins,s,t.selectionEnd,'end');
-    t.dispatchEvent(new Event('input',{bubbles:true}));
+  if(!t||!t.dataset||!t.dataset.ta||e.isComposing)return;
+  const s=t.selectionStart,en=t.selectionEnd,v=t.value,it=e.inputType;
+  const prevCh=v[s-1]||'',nextCh=v[s]||'';
+  if(it==='insertLineBreak'||it==='insertParagraph'){
+    e.preventDefault();
+    const ls=s?v.lastIndexOf('\n',s-1)+1:0;
+    const line=v.slice(ls,s);
+    let ind=line.match(/^[ \t]*/)[0].replace(/\t/g,'    ');
+    if(/:\s*$/.test(line.replace(/#.*$/,'')))ind+='    ';
+    insTxt(t,'\n'+ind);
+  }else if(it==='deleteContentBackward'&&s===en&&s>0){
+    const ls=v.lastIndexOf('\n',s-1)+1;
+    const before=v.slice(ls,s);
+    if(/^ +$/.test(before)){e.preventDefault();delTxt(t,s-(before.length%4||4),s)}
+    else if(CLOSE[prevCh]&&CLOSE[prevCh]===nextCh){e.preventDefault();delTxt(t,s-1,s+1)}
+  }else if(it==='insertText'&&e.data&&e.data.length===1&&s===en){
+    const c=e.data;
+    if(')]}"\''.includes(c)&&nextCh===c){e.preventDefault();t.setSelectionRange(s+1,s+1)}
+    else if(CLOSE[c]&&(nextCh===''||/[\s)\]},:;]/.test(nextCh))&&!('"\''.includes(c)&&/\w/.test(prevCh))){
+      e.preventDefault();insTxt(t,c+CLOSE[c]);t.setSelectionRange(s+1,s+1);
+    }
   }
 });
 
