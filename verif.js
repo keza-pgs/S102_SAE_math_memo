@@ -198,6 +198,107 @@ function getPy(){
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-m="test"]'))getPy().catch(()=>{})});
 
+/* ---------- Thème, couleur d'accent, coloration syntaxique ---------- */
+const UIK='sae102_ui';
+const UI={theme:null,accent:null,syn:true};
+try{Object.assign(UI,JSON.parse(localStorage.getItem(UIK)||'{}'))}catch(e){}
+const saveUI=()=>{try{localStorage.setItem(UIK,JSON.stringify(UI))}catch(e){}};
+let SYN=!!UI.syn;
+
+const st=document.createElement('style');
+st.textContent=`
+:root{--c-kw:#af00db;--c-decl:#0000ff;--c-fn:#795e26;--c-num:#098658;--c-str:#a31515;--c-cm:#008000;--c-var:#001080;--c-bi:#267f99}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--c-kw:#c586c0;--c-decl:#569cd6;--c-fn:#dcdcaa;--c-num:#b5cea8;--c-str:#ce9178;--c-cm:#6a9955;--c-var:#9cdcfe;--c-bi:#4ec9b0}}
+:root[data-theme="dark"]{--c-kw:#c586c0;--c-decl:#569cd6;--c-fn:#dcdcaa;--c-num:#b5cea8;--c-str:#ce9178;--c-cm:#6a9955;--c-var:#9cdcfe;--c-bi:#4ec9b0}
+.tk-kw{color:var(--c-kw)}.tk-decl{color:var(--c-decl)}.tk-fn{color:var(--c-fn)}.tk-num{color:var(--c-num)}
+.tk-str{color:var(--c-str)}.tk-cm{color:var(--c-cm);font-style:italic}.tk-var{color:var(--c-var)}.tk-bi{color:var(--c-bi)}
+.hlw{position:relative;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
+.hlw pre.hl{position:absolute;inset:0;margin:0;padding:8px;overflow:hidden;pointer-events:none;box-sizing:border-box;color:var(--tx);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;tab-size:4;white-space:pre}
+.hlw textarea{display:block;position:relative;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--tx);border:0;border-radius:8px;white-space:pre;overflow:auto;resize:vertical}
+.hlw textarea::selection{background:rgba(100,140,255,.35)}
+button.on,.pt{color:var(--act,#fff)!important}
+`;
+document.head.appendChild(st);
+
+const KWC=new Set('if elif else for while return in not and or is break continue import from as pass try except finally raise with yield assert del global nonlocal'.split(' '));
+const KWD=new Set('def class lambda None True False'.split(' '));
+const BIN=new Set('range len abs print set list dict tuple sorted sum min max enumerate zip int str float bool map filter any all isinstance reversed'.split(' '));
+function hlPy(code){
+  const re=/(#[^\n]*)|("""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|([\s\S])/g;
+  let out='',m,prev='';
+  while((m=re.exec(code))){
+    const t=m[0];
+    if(m[1])out+='<span class="tk-cm">'+esc(t)+'</span>';
+    else if(m[2])out+='<span class="tk-str">'+esc(t)+'</span>';
+    else if(m[3])out+='<span class="tk-num">'+esc(t)+'</span>';
+    else if(m[4]){
+      let c;
+      if(KWC.has(t))c='kw';
+      else if(KWD.has(t))c='decl';
+      else if(prev==='def'||code[re.lastIndex]==='(')c=BIN.has(t)?'bi':'fn';
+      else if(BIN.has(t))c='bi';
+      else c='var';
+      out+='<span class="tk-'+c+'">'+esc(t)+'</span>';prev=t;
+    }else{out+=esc(t);if(!/\s/.test(t))prev=t}
+  }
+  return out;
+}
+
+/* colore le code affiché en modes Étude / Rappel et les exemples de test */
+function paint(){
+  if(!SYN)return;
+  if(mode==='etude'||mode==='rappel')
+    document.querySelectorAll('#app .body > pre').forEach(p=>{p.innerHTML=hlPy(p.textContent)});
+  document.querySelectorAll('#app .doc pre:nth-of-type(2)').forEach(p=>{p.innerHTML=hlPy(p.textContent)});
+}
+const _render=window.render;
+window.render=function(){_render();paint()};
+
+/* calque coloré synchronisé avec la zone de saisie */
+function syncHl(ta){
+  const p=ta.previousElementSibling;
+  if(p&&p.classList.contains('hl')){p.innerHTML=hlPy(ta.value)+'\n ';p.scrollTop=ta.scrollTop;p.scrollLeft=ta.scrollLeft}
+}
+document.addEventListener('input',e=>{if(SYN&&e.target.dataset&&e.target.dataset.ta)syncHl(e.target)});
+document.addEventListener('keydown',e=>{if(SYN&&e.key==='Tab'&&e.target.dataset&&e.target.dataset.ta)syncHl(e.target)});
+document.addEventListener('scroll',e=>{
+  const t=e.target;
+  if(t&&t.dataset&&t.dataset.ta){const p=t.previousElementSibling;if(p&&p.classList.contains('hl')){p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft}}
+},true);
+
+/* boutons : clair/sombre, couleurs du code, couleur d'accent */
+const rstBtn=document.getElementById('rst');
+const bTheme=document.createElement('button');
+const bSyn=document.createElement('button');
+const lab=document.createElement('label');
+lab.style.cssText='display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mu)';
+lab.innerHTML='Couleur <input type="color" style="width:34px;height:30px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none;cursor:pointer">';
+const acc=lab.querySelector('input');
+const bRes=document.createElement('button');bRes.textContent='↺';bRes.title="Couleur d'accent par défaut";
+[bTheme,bSyn,lab,bRes].forEach(el=>rstBtn.parentNode.insertBefore(el,rstBtn));
+
+const effTheme=()=>document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+function applyUI(){
+  const r=document.documentElement;
+  if(UI.theme)r.setAttribute('data-theme',UI.theme);else r.removeAttribute('data-theme');
+  if(UI.accent){
+    r.style.setProperty('--ac',UI.accent);
+    const h=UI.accent.replace('#','');
+    const v=[0,2,4].map(i=>parseInt(h.substr(i,2),16));
+    r.style.setProperty('--act',(0.299*v[0]+0.587*v[1]+0.114*v[2])/255>0.62?'#111':'#fff');
+  }else{r.style.removeProperty('--ac');r.style.removeProperty('--act')}
+  bTheme.textContent=effTheme()==='dark'?'☀️ Clair':'🌙 Sombre';
+  bSyn.textContent='Couleurs code : '+(SYN?'on':'off');
+  bSyn.classList.toggle('on',SYN);
+  const cur=UI.accent||getComputedStyle(r).getPropertyValue('--ac').trim();
+  acc.value=/^#[0-9a-f]{6}$/i.test(cur)?cur:'#c2410c';
+}
+bTheme.onclick=()=>{UI.theme=effTheme()==='dark'?'light':'dark';saveUI();applyUI()};
+bSyn.onclick=()=>{SYN=!SYN;UI.syn=SYN;saveUI();applyUI();render()};
+acc.oninput=()=>{UI.accent=acc.value;saveUI();applyUI()};
+bRes.onclick=()=>{UI.accent=null;saveUI();applyUI()};
+applyUI();
+
 /* ---------- Surcharge de grade() et testBody() ---------- */
 window.grade=async function(n){
   res[n]={loading:true};render();
@@ -218,7 +319,8 @@ window.grade=async function(n){
 window.testBody=function(f){
   const r=res[f.n];
   if(typed[f.n]===undefined)typed[f.n]=f.c.split('\n')[0]+'\n    ';
-  let h='<textarea data-ta="'+f.n+'" spellcheck="false" placeholder="Écris '+f.n+' de mémoire (Tab = 4 espaces)">'+esc(typed[f.n]||'')+'</textarea>';
+  const ta='<textarea data-ta="'+f.n+'" spellcheck="false" wrap="off" placeholder="Écris '+f.n+' de mémoire (Tab = 4 espaces)">'+esc(typed[f.n]||'')+'</textarea>';
+  let h=SYN?'<div class="hlw"><pre class="hl" aria-hidden="true">'+hlPy(typed[f.n]||'')+'\n </pre>'+ta+'</div>':ta;
   h+='<div class="act"><button data-c="'+f.n+'">Corriger</button><button data-x="'+f.n+'">Effacer</button></div>';
   if(r){
     if(r.loading)h+='<p class="sub">Exécution des tests (le premier lancement charge Python, quelques secondes)…</p>';
