@@ -223,6 +223,11 @@ body{padding-bottom:72px}
 #uibox{display:none;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #uibox.show{display:flex}
 #uiopen{box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.sg:empty{display:none}.sg{margin-top:6px}
+.sgi{padding:4px 8px;margin-bottom:3px;border:1px solid var(--bd);border-radius:6px;background:var(--card);font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--mu);cursor:pointer;word-break:break-all}
+.sgi b{color:var(--tx);font-weight:600}
+.sgi.on{border-color:var(--ac)}
+.sgh{font-size:12px;color:var(--mu);margin-top:2px}
 `;
 document.head.appendChild(st);
 
@@ -370,6 +375,73 @@ document.addEventListener('beforeinput',e=>{
   }
 });
 
+/* ---------- Complétion : Tab écrit l'appel des fonctions précédentes ---------- */
+const SG={items:[],idx:0,ta:null};
+const BUILT='return range len abs enumerate sorted set list copy continue break None True False'.split(' ');
+const METH='append copy deepcopy pop remove add extend insert'.split(' ');
+const sgHost=ta=>{const b=ta.closest('.body');return b&&b.querySelector('.sg')};
+function sgList(ta){
+  const name=ta.dataset.ta,v=ta.value,s=ta.selectionStart;
+  if(s!==ta.selectionEnd)return[];
+  const before=v.slice(0,s),m=before.match(/[A-Za-z_]\w*$/);
+  if(!m||m[0].length<2||/\w/.test(v[s]||''))return[];
+  const word=m[0],low=word.toLowerCase();
+  const line=before.slice(before.lastIndexOf('\n')+1);
+  if(line.includes('#')||/^\s*def\s/.test(line))return[];
+  if(before[before.length-word.length-1]==='.')
+    return METH.filter(w=>w.startsWith(low)&&w!==word).slice(0,6).map(w=>({label:w,sig:'',ins:w}));
+  const all=D.flatMap(g=>g.f),i=all.findIndex(x=>x.n===name);
+  const sigs=all.slice(0,i+1).map(f=>{const mm=f.c.match(/^def\s+(\w+)\((.*)\):/);return mm?{n:mm[1],p:mm[2]}:null}).filter(Boolean);
+  const fns=sigs.filter(x=>x.n.toLowerCase().startsWith(low)&&!(x.n===word&&v[s]==='('))
+    .map(x=>({label:x.n,sig:'('+x.p+')',ins:x.n+'('+x.p+')'}));
+  const names=new Set(sigs.map(x=>x.n));
+  const cur=sigs[sigs.length-1];
+  const params=cur?cur.p.split(',').map(x=>x.trim()).filter(Boolean):[];
+  const words=v.match(/[A-Za-z_]\w{2,}/g)||[];
+  const others=[...params,...words,...BUILT]
+    .filter((w,k,a)=>a.indexOf(w)===k&&!names.has(w)&&w!==word&&w.toLowerCase().startsWith(low))
+    .map(w=>({label:w,sig:'',ins:w}));
+  return fns.concat(others).slice(0,6);
+}
+function sgRender(ta){
+  const host=sgHost(ta);if(!host)return;
+  SG.ta=ta;SG.items=sgList(ta);
+  if(SG.idx>=SG.items.length)SG.idx=0;
+  host.innerHTML=SG.items.length
+    ?SG.items.map((it,k)=>'<div class="sgi'+(k===SG.idx?' on':'')+'" data-sg="'+k+'"><b>'+esc(it.label)+'</b>'+esc(it.sig)+'</div>').join('')+'<div class="sgh">Tab ou toucher : compléter · flèches : choisir · Échap : fermer</div>'
+    :'';
+}
+function sgAccept(ta,k){
+  const it=SG.items[k];if(!it)return;
+  ta.focus();
+  const s=ta.selectionStart,m=ta.value.slice(0,s).match(/[A-Za-z_]\w*$/);
+  if(!m)return;
+  ta.setSelectionRange(s-m[0].length,s);
+  insTxt(ta,it.ins);
+}
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.ta){SG.idx=0;sgRender(t)}});
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.ta)sgRender(t);
+  const it=t.closest&&t.closest('.sgi');
+  if(it&&SG.ta&&document.contains(SG.ta))sgAccept(SG.ta,+it.dataset.sg);
+});
+document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('.sgi'))e.preventDefault()});
+document.addEventListener('keyup',e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.ta&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key))sgRender(t);
+});
+document.addEventListener('keydown',e=>{
+  const t=e.target;
+  if(!t||!t.dataset||!t.dataset.ta||SG.ta!==t||!SG.items.length)return;
+  if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.stopPropagation();sgAccept(t,SG.idx)}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    SG.idx=(SG.idx+(e.key==='ArrowDown'?1:-1)+SG.items.length)%SG.items.length;
+    sgRender(t);
+  }else if(e.key==='Escape'){SG.items=[];const h=sgHost(t);if(h)h.innerHTML=''}
+},true);
+
 /* ---------- Surcharge de grade() et testBody() ---------- */
 window.grade=async function(n){
   res[n]={loading:true};render();
@@ -391,7 +463,7 @@ window.testBody=function(f){
   const r=res[f.n];
   if(typed[f.n]===undefined)typed[f.n]=f.c.split('\n')[0]+'\n    ';
   const ta='<textarea data-ta="'+f.n+'" spellcheck="false" wrap="off" placeholder="Écris '+f.n+' de mémoire (Tab = 4 espaces)">'+esc(typed[f.n]||'')+'</textarea>';
-  let h=SYN?'<div class="hlw"><pre class="hl" aria-hidden="true">'+hlPy(typed[f.n]||'')+'\n </pre>'+ta+'</div>':ta;
+  let h=(SYN?'<div class="hlw"><pre class="hl" aria-hidden="true">'+hlPy(typed[f.n]||'')+'\n </pre>'+ta+'</div>':ta)+'<div class="sg"></div>';
   h+='<div class="act"><button data-c="'+f.n+'">Corriger</button><button data-x="'+f.n+'">Effacer</button></div>';
   if(r){
     if(r.loading)h+='<p class="sub">Exécution des tests (le premier lancement charge Python, quelques secondes)…</p>';
