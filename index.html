@@ -128,4 +128,6 @@ document.getElementById('rg').addEventListener('input',()=>{for(const k in seeds
 document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.ta)typed[e.target.dataset.ta]=e.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Tab'&&e.target.dataset&&e.target.dataset.ta){e.preventDefault();const t=e.target,s=t.selectionStart;t.value=t.value.slice(0,s)+'    '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+4;typed[t.dataset.ta]=t.value}});
 render();
-</script></main></body></html>
+</script></main>
+<script src="verif.js"></script>
+</body></html>
