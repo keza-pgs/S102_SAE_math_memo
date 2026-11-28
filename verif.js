@@ -217,6 +217,7 @@ window.grade=async function(n){
 
 window.testBody=function(f){
   const r=res[f.n];
+  if(typed[f.n]===undefined)typed[f.n]=f.c.split('\n')[0]+'\n    ';
   let h='<textarea data-ta="'+f.n+'" spellcheck="false" placeholder="Écris '+f.n+' de mémoire (Tab = 4 espaces)">'+esc(typed[f.n]||'')+'</textarea>';
   h+='<div class="act"><button data-c="'+f.n+'">Corriger</button><button data-x="'+f.n+'">Effacer</button></div>';
   if(r){
