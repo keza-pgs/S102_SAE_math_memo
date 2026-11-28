@@ -288,7 +288,7 @@ document.body.appendChild(dock);
 bOpen.onclick=()=>box.classList.toggle('show');
 
 function setFav(){
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f1f1f"/><text x="32" y="41" font-family="Arial,Helvetica,sans-serif" font-size="24" font-weight="700" letter-spacing="1" text-anchor="middle" fill="#fff">SAE</text></svg>';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f1f1f"/><path fill="#fff" d="M33 44C17 46 7 35 5 11C11 18 15 18 20 17C17 22 19 25 23 25C20 29 23 32 28 32Z"/><path fill="#fff" stroke="#1f1f1f" stroke-width="1.5" stroke-linejoin="round" d="M20 58C24 47 26 39 28 31L30 19L34 10L37 19C42 20 47 24 50 31C52 36 54 41 54 45C54 47 52 48 50 48L46 47C43 46 41 44 39 42C38 47 37 51 41 58Z"/></svg>';
   let l=document.querySelector('link[rel="icon"]');
   if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}
   l.type='image/svg+xml';
