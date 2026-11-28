@@ -1,0 +1,234 @@
+/* verif.js : correction par exécution Python (Pyodide) pour le mode "Test écrit".
+   À charger APRÈS le script principal de index.html. */
+(function(){
+const PYURL='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+
+const HELPERS=`
+def test(mess, eval, res):
+    print(mess, (eval == res) * 'OK' + (eval != res) * 'Try again')
+
+def test_determine_valuations(mess, list_var, res):
+    test = mess + 'Ok'
+    list_testee = determine_valuations(list_var)
+    for el in list_testee:
+        if el not in res:
+            test = mess + 'Try again'
+            return test
+    for el in res:
+        if el not in list_testee:
+            test = mess + 'Try again'
+            return test
+    for i in range(len(list_testee) - 1):
+        if list_testee[i] in list_testee[i + 1:]:
+            test = mess + 'wowowow y a du doublon là-dedans'
+            return test
+    return test
+
+def test_for(mess, formu, res_for):
+    res = True
+    if (formu == [] and res_for != []) or (formu != [] and res_for == []):
+        res = False
+    for el1 in formu:
+        for el2 in res_for:
+            res = (set(el1) == set(el2))
+            if res:
+                break
+        if not res:
+            print(mess + 'Try again !')
+            return
+    for el2 in res_for:
+        for el1 in formu:
+            res = (set(el2) == set(el1))
+            if res:
+                break
+        if not res:
+            print(mess + 'Try again !')
+            return
+    res = False
+    for i in range(len(formu) - 1):
+        for el in formu[i + 1:]:
+            if set(formu[i]) == set(el):
+                print(mess + 'wowowow y a du doublon là-dedans')
+                return
+    print(mess + 'Ok')
+`;
+
+const HARNESS=`
+import io, copy, json, contextlib
+def run_harness(args_json):
+    a = json.loads(args_json)
+    ns = {'copy': copy}
+    exec(a['helpers'], ns)
+    exec(a['ref'], ns)
+    ref = {k: v for k, v in ns.items() if callable(v)}
+    ns['_ref'] = ref
+    fn = a['fn']
+    try:
+        exec(a['user'], ns)
+    except BaseException as e:
+        return json.dumps({'fatal': type(e).__name__ + ' : ' + str(e)})
+    if fn not in ns or ns[fn] is ref[fn]:
+        return json.dumps({'fatal': 'La fonction ' + fn + " n'est pas définie dans ta saisie."})
+    results = []
+    for t in a['tests']:
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                exec(t, dict(ns))
+            out = buf.getvalue().strip()
+            ok = bool(out) and ('Try again' not in out) and ('wowowow' not in out)
+            results.append({'ok': ok, 'out': out})
+        except BaseException as e:
+            results.append({'ok': False, 'out': type(e).__name__ + ' : ' + str(e)})
+    return json.dumps({'results': results})
+`;
+
+/* ---------- Tests (repris des tests du professeur) ---------- */
+const T=(fn,rows)=>rows.map(([l,c,e])=>fn+'('+JSON.stringify(l)+', '+c+', '+e+')');
+const DV=(l,lv,r)=>'print(test_determine_valuations('+JSON.stringify(l)+', '+lv+', '+r+'))';
+const FI='[[1, 2, 4, -5], [-1, 2, 3, -4], [-1, -2, -5], [-3, 4, 5], [-2, 3, 4, 5], [-4, 5]]';
+const FS='[[2, 3, -4], [-2, -5], [-3, 4, 5], [-2, 3, 4, 5], [-4, 5]]';
+const FR2='[[1, 4, -5], [-1, -5], [2, -3, 5], [2, -4], [2, 4, 5], [-1, -2], [-1, 2, -3], [-2, 4, -5], [1, -2]]';
+const FR3='[[-1, -2], [-1, 2, -3, 4], [2, 3, 4], [3], [1, -4], [-1, 2], [1, 2]]';
+
+const CORGRILLE='[9,3,2,6,1,5,4,7,8,5,8,6,2,4,7,1,9,3,1,7,4,3,8,9,2,5,6,6,9,1,8,5,4,7,3,2,7,2,5,1,6,3,9,8,4,8,4,3,7,9,2,5,6,1,3,5,9,4,2,8,6,1,7,4,6,8,5,7,1,3,2,9,2,1,7,9,3,6,8,4,5]';
+
+const TESTS={
+evaluer_clause:T('test',[
+ ['cas 1','evaluer_clause([1,-2,3,-4],[True,True,False,None])','True'],
+ ['cas 2','evaluer_clause([1,-2,3,-4],[False,True,False,None])','None'],
+ ['cas 3','evaluer_clause([1,-2,3,-4],[None,True,False,True])','None'],
+ ['cas 4','evaluer_clause([1,-3],[False,False,True])','False'],
+ ['cas 5 (clause vide)','evaluer_clause([],[False,False,True])','False'],
+ ['cas 6','evaluer_clause([1,2,3],[False,False,True])','True'],
+ ['cas 7','evaluer_clause([1,-2,3,4],[None,True,False,True])','True'],
+ ['cas 8','evaluer_clause([1,-3,-5],[False,None,True,False,True])','False']]),
+evaluer_cnf:T('test',[
+ ['test1','evaluer_cnf([[1,2],[2,-3,4],[-1,-2],[-1,-2,-3],[1]],[True,False,False,None])','True'],
+ ['test2','evaluer_cnf([[1,2],[2,-3,4],[-1,-2],[-1,-2,-3],[1]],[None,False,False,None])','None'],
+ ['test3','evaluer_cnf([[1,2],[2,-3,4],[-1,-2],[-1,-2,-3],[1]],[True,False,True,False])','False']]),
+determine_valuations:[
+ DV('cas 1','[True,None,False,None]','[[True, True, False, True], [True, False, False, True], [True, True, False, False], [True, False, False, False]]'),
+ DV('cas 2','[None,False,True,None,True,False]','[[True, False, True, True, True, False], [False, False, True, True, True, False], [True, False, True, False, True, False], [False, False, True, False, True, False]]'),
+ DV('cas 3','[False,True,True,False]','[[False, True, True, False]]'),
+ DV('cas 4','[None,None,None]','[[True, True, True], [False, True, True], [True, False, True], [False, False, True], [True, True, False], [False, True, False], [True, False, False], [False, False, False]]')],
+resol_sat_force_brute:T('test',[
+ ['test1','resol_sat_force_brute([[1,2],[2,-3,4],[-1,-2],[-1,-2,-3],[1],[-1,2,3]],[None,None,None,None])','(True,[True, False, True, True])'],
+ ['test2','resol_sat_force_brute('+FR2+',[None,None,None,None,None])','(False,[])'],
+ ['test3','resol_sat_force_brute('+FR3+',[None,None,None,None])','(True,[False, True, True, False])'],
+ ['test4','resol_sat_force_brute('+FR3+',[None,None,None,True])','(False,[])']]),
+enlever_litt_for:T('test',[
+ ['cas 1','enlever_litt_for([[1,2,4,-5],[-1,2,3,-4],[-1,-2,-5],[-3,4,5],[-2,3,4,5],[-4]],4)','[[-1, 2, 3], [-1, -2, -5], []]']]),
+init_formule_simpl_for:T('test_for',[
+ ['test1 ','init_formule_simpl_for([[-5, -3, 4, -1], [3], [5, -2], [-2, 1, -4], [1, -3]],[False, None, None, False, None])','[[3], [5, -2], [-3]]'],
+ ['test2 ','init_formule_simpl_for([[3, 2, 1], [-1, -2, 5]],[False, True, False, True, False])','[]'],
+ ['test3 ','init_formule_simpl_for([[-5, -1], [-1, -3], [4], [-4, 1], [-2, -1, 3]],[None, None, None, True, None])','[[-5, -1], [-1, -3], [1], [-2, -1, 3]]']]),
+retablir_for:T('test',[
+ ['cas 1','retablir_for('+FI+',[(0, True), (1, True), (2, False)])','[[-5], [4, 5], [-4, 5]]'],
+ ['cas 2','retablir_for('+FI+',[(0, True), (1, True), (2, False), (3, True), (4, False)])','[[]]'],
+ ['cas 3','retablir_for('+FI+',[(0, True), (1, True), (2, False), (3, False)])','[[-5], [5]]']]),
+progress:T('test',[
+ ['cas 1','progress([True, None, None, None, None],[(0, True)])','([True, True, None, None, None],[(0, True), (1, True)])'],
+ ['cas 2','progress([True, False, False, None, None],[(0, True), (1, False), (2, False)])','([True, False, False, True, None],[(0, True), (1, False), (2, False), (3, True)])'],
+ ['cas 3','progress([None, None, None, None, None],[])','([True, None, None, None, None],[(0, True)])'],
+ ['cas 4','progress([False, None, None, None, None],[(0, False)])','([False, True, None, None, None],[(0, False), (1, True)])'],
+ ['cas 5','progress([True, False, None, None, None],[])','([True, False, True, None, None],[(2, True)])'],
+ ['cas 6','progress([True, False, False, None, None],[(2, False)])','([True, False, False, True, None],[(2, False), (3, True)])']]),
+retour:T('test',[
+ ['cas 1','retour([True, True, None, None, None],[(0, True), (1, True)])','([True, False, None, None, None],[(0, True), (1, False)])'],
+ ['cas 2','retour([True, False, None, None, None],[(0, True), (1, False)])','([False, None, None, None, None],[(0, False)])'],
+ ['cas 3','retour([True, False, False, True, None],[])','([True, False, False, True, None],[])'],
+ ['cas 4','retour([True, False, False, False, False],[(0, True), (1, False), (2, False), (3, False), (4, False)])','([False, None, None, None, None],[(0, False)])'],
+ ['cas 5','retour([True, True, False, True, None],[(1, True)])','([True, False, False, True, None],[(1, False)])'],
+ ['cas 6','retour([True, False, False, True, None],[(1, False)])','([True, None, False, True, None],[])']]),
+resol_parcours_arbre:T('test',[
+ ['essai1','resol_parcours_arbre('+FR2+',[True, True, False, True, None],[(1, True)])','(False, [])'],
+ ['essai2','resol_parcours_arbre([[5], [3, -5, -1, -2], [1, -2, -5], [2, -5, 1, -3], [3]],[True, False, None, False, True],[(0, True)])','(True,[True, False, True, False, True])'],
+ ['essai3','resol_parcours_arbre([[-5, 2, -3, -4], [1, -5], [5, 2], [3, -2, 4], [5, -2, -1]],[False, True, False, None, None],[(1, True)])','(True,[False, True, False, True, False])'],
+ ['essai4','resol_parcours_arbre([[1, 4, -5], [-1, -5], [2, -3, 5], [2, -4], [2, 4, -5], [1, 2], [-1, 2, -3], [-2, 4, -5], [1, -2]],[False, True, False, False, None],[(0,False),(1, True)])','(False, [])'],
+ ['essai5','resol_parcours_arbre([[1, 4, -5], [-1, -5], [2, -3, 5], [2, -4], [2, 4, -5], [-1, -2], [-1, 2, -3], [-2, 4, -5], [1, -2]],[False, True, False, False, None],[(0,False),(1, True)])','(True, [False, False, False, False, False])']]),
+progress_simpl_for:T('test',[
+ ['essai1','progress_simpl_for('+FI+',[None, None, None, None, None],[])','('+FS+',[True, None, None, None, None],[(0, True)])'],
+ ['essai2','progress_simpl_for([[-5], [5]],[True, True, True, False, None],[(0, True), (1, True), (2, True), (3, False)])','([[]],[True, True, True, False, True],[(0, True), (1, True), (2, True), (3, False), (4, True)])'],
+ ['essai3','progress_simpl_for([[3, -4], [-3, 4, 5], [-4, 5]],[True, False, None, None, None],[(0, True), (1, False)])','([[4, 5], [-4, 5]],[True, False, True, None, None],[(0, True), (1, False), (2, True)])']]),
+retour_simpl_for:T('test',[
+ ['essai1','retour_simpl_for([[1, -5], [-1], [-5], [1]],[True, True, False, False, True],[(0, True), (4, True)])','([[]],[True, True, False, False, False],[(0, True), (4, False)])'],
+ ['essai2','retour_simpl_for([[3,4], [-3]],[False, True, True, None, None],[(2, True)])','([[4]],[False, True, False, None, None],[(2, False)])'],
+ ['essai3','retour_simpl_for([[1, -5, -4], [4, -1,2], [-5, 4], [1, 4,-2], [-4, 5]],[True, False, False, False, None],[(0, True),(1,False),(3, False)])','([[-5, -4], [-5, 4], [4, -2], [-4, 5]], [False, None, False, None, None], [(0, False)])'],
+ ['essai4','retour_simpl_for([[5, -3], [-5, 3]],[False, True, True, False, False],[(2, True),(4,False)])','([[-5]],[False, True, False, False, None],[(2, False)])']]),
+progress_simpl_for_dpll:T('test',[
+ ['essai1','progress_simpl_for_dpll([[-5], [4, 5], [-4, 5]],[True, True, False, None, None],[(0, True), (1, True), (2, False)],[])','([[4], [-4]],[True, True, False, None, False],[(0, True), (1, True), (2, False), (4, False)],[4])'],
+ ['essai2','progress_simpl_for_dpll([[-5,4], [2,4, 5], [-2, 5]],[True, None, None, None, None],[(0, True)],[0])','([[-2,5]],[True, None, None, True, None],[(0, True),(3, True)],[0,3])'],
+ ['essai3','progress_simpl_for_dpll('+FI+',[None,None,None,None,None],[],[])','('+FS+', [True, None, None, None, None], [(0, True)], [])']]),
+retour_simpl_for_dpll:T('test',[
+ ['essai1','retour_simpl_for_dpll('+FI+',[True, True, False, True, False],[(0, True), (1, True), (2, False), (4, False), (3, True)],[4, 3])','([[3, -4], [-3, 4, 5], [-4, 5]], [True, False, None, None, None], [(0, True), (1, False)], [])'],
+ ['essai2','retour_simpl_for_dpll('+FI+',[True, True, True, True, False],[(0, True), (1, True), (2, True), (3, True), (4, False)],[])','([[-5], [5]], [True, True, True, False, None], [(0, True), (1, True), (2, True), (3, False)], [])'],
+ ['essai3','retour_simpl_for_dpll([[1], [-2], [-1], [-4,-2]],[True, None, False, None, True],[(0, True)],[0])','([[1], [-2], [-1], [-4, -2]], [None, None, False, None, True], [], [])']]),
+resol_parcours_arbre_simpl_for:T('test',[
+ ['essai1','resol_parcours_arbre_simpl_for('+FI+','+FS+',[True, None, None, None, None],[(0, True)])','(True, [True, False, True, True, True])'],
+ ['essai2','resol_parcours_arbre_simpl_for([[5], [3, -5, -1], [1, -5], [3]],[[5], [-5]],[False, True, True, False, None],[(0,False),(2, True),(3,False)])','(False, [])'],
+ ['essai3','resol_parcours_arbre_simpl_for([[-5, 2, -3, -4], [-5], [5, 2], [3, -2, 4]],[[-5], [4]],[False, True, False, None, None],[(1, True),(2,False)])','(True, [False, True, False, True, False])']]),
+resol_parcours_arbre_simpl_for_dpll:T('test',[
+ ['essai1','resol_parcours_arbre_simpl_for_dpll('+FI+','+FS+',[True, None, None, None, None],[(0, True)],[])','(True, [True, False, True, None, True])'],
+ ['essai2','resol_parcours_arbre_simpl_for_dpll('+FI+',[[3, -4]],[True, False, None, None, True],[(0, True), (1, False), (4, True)],[4])','(True, [True, False, True, None, True])'],
+ ['essai3','resol_parcours_arbre_simpl_for_dpll([[-5, 2, -3, -4], [1, -5], [5, 2], [3, -2, 4], [5, -2, -1]],[[2], [-2, 4]],[False, None, False, None, False],[(4, False)],[4])','(True, [False, True, False, True, False])'],
+ ['essai4','resol_parcours_arbre_simpl_for_dpll([[5], [3, -5, -1, -2], [1, 2, -5], [2, -5, -1, -3], [3],[-3,-2]],[[3, -1, -2], [1, 2], [2, -1, -3], [3],[-3,-2]],[None, None, None, False, True],[(4, True)],[4])','(False, [])']]),
+for_conj_sudoku:T('test_for',[
+ ['n=1 ','for_conj_sudoku(1)','[[1]]'],
+ ['n=2 ','for_conj_sudoku(2)',"_ref['for_conj_sudoku'](2)"]]),
+init_list_var:T('test',[
+ ['grille 4x4 (n=2)','init_list_var([0, 1, 0, 0, 4, 2, 0, 0, 0, 0, 2, 0, 0, 3, 0, 0],2)','[None, None, None, None, True, False, False, False, None, None, None, None, None, None, None, None, False, False, False, True, False, True, False, False, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, False, True, False, False, None, None, None, None, None, None, None, None, False, False, True, False, None, None, None, None, None, None, None, None]']]),
+creer_grille_init:T('test',[
+ ['sudoku 9x9','creer_grille_init([[1,3,2],[1,6,5],[2,5,4],[2,8,9],[2,9,3],[3,2,7],[3,9,6],[4,3,1],[4,4,8],[4,8,3],[5,1,7],[5,2,2],[5,5,6],[5,8,8],[5,9,4],[6,2,4],[6,6,2],[6,7,5],[7,1,3],[7,8,1],[8,1,4],[8,2,6],[8,5,7],[9,4,9],[9,7,8]],3)','[0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 9, 3, 0, 7, 0, 0, 0, 0, 0, 0, 6, 0, 0, 1, 8, 0, 0, 0, 3, 0, 7, 2, 0, 0, 6, 0, 0, 8, 4, 0, 4, 0, 0, 0, 2, 5, 0, 0, 3, 0, 0, 0, 0, 0, 0, 1, 0, 4, 6, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 8, 0, 0]']]),
+creer_grille_final:[
+ 'cor = '+CORGRILLE+'\nlv = [False] * 729\nfor k, v in enumerate(cor):\n    lv[k * 9 + v - 1] = True\ntest("sudoku 9x9", creer_grille_final(lv, 3), cor)',
+ 'test("petit cas n=2", creer_grille_final([False,False,True,False] + [False]*60, 2), [3] + [0]*15)']
+};
+
+/* ---------- Pyodide ---------- */
+let pyP=null;
+function getPy(){
+  if(!pyP)pyP=new Promise((ok,ko)=>{
+    const s=document.createElement('script');s.src=PYURL;
+    s.onload=async()=>{try{const py=await loadPyodide();py.runPython(HARNESS);ok(py)}catch(e){pyP=null;ko(e)}};
+    s.onerror=()=>{pyP=null;ko(new Error('Impossible de charger Pyodide (connexion ?)'))};
+    document.head.appendChild(s);
+  });
+  return pyP;
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-m="test"]'))getPy().catch(()=>{})});
+
+/* ---------- Surcharge de grade() et testBody() ---------- */
+window.grade=async function(n){
+  res[n]={loading:true};render();
+  try{
+    const py=await getPy();
+    const ref=D.flatMap(g=>g.f).map(x=>x.c).join('\n\n');
+    py.globals.set('ARGS_JSON',JSON.stringify({helpers:HELPERS,ref:ref,user:typed[n]||'',fn:n,tests:TESTS[n]||[]}));
+    const r=JSON.parse(py.runPython('run_harness(ARGS_JSON)'));
+    if(r.fatal)res[n]={fatal:r.fatal};
+    else{
+      res[n]={items:r.results};
+      if(r.results.length&&r.results.every(x=>x.ok)){done[n]=true;save()}
+    }
+  }catch(err){res[n]={fatal:String(err.message||err)}}
+  render();
+};
+
+window.testBody=function(f){
+  const r=res[f.n];
+  let h='<textarea data-ta="'+f.n+'" spellcheck="false" placeholder="Écris '+f.n+' de mémoire (Tab = 4 espaces)">'+esc(typed[f.n]||'')+'</textarea>';
+  h+='<div class="act"><button data-c="'+f.n+'">Corriger</button><button data-x="'+f.n+'">Effacer</button></div>';
+  if(r){
+    if(r.loading)h+='<p class="sub">Exécution des tests (le premier lancement charge Python, quelques secondes)…</p>';
+    else if(r.fatal)h+='<p><b>Erreur :</b></p><pre>'+esc(r.fatal)+'</pre>';
+    else{
+      const ok=r.items.filter(x=>x.ok).length;
+      h+='<p><b>'+ok+' / '+r.items.length+'</b> tests passés'+(ok===r.items.length?' : fonction maîtrisée ✓':'')+'</p>';
+      h+='<pre>'+r.items.map(it=>'<span class="'+(it.ok?'ok':'ko')+'">'+esc(it.out||'(aucune sortie)')+'</span>').join('')+'</pre>';
+    }
+  }
+  return h;
+};
+render();
+})();
