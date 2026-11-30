@@ -1,6 +1,7 @@
 # Mémo SAE S1.02
 
 Site de révision pour la SAE S1.02 (résolution de SAT en Python) : toutes les fonctions du squelette, dans l'ordre, avec leurs points (barème sur 26, ramené à 15). Une seule page statique (`index.html` + `verif.js`), sans installation.
+Lien vers le site web : https://keza-pgs.github.io/S102_SAE_math_memo/
 
 ## Contenu
 
@@ -46,3 +47,7 @@ Site de révision pour la SAE S1.02 (résolution de SAT en Python) : toutes les 
 ## Remarque technique
 
 Pyodide est chargé depuis un CDN (jsDelivr) : le mode « Test écrit » nécessite une connexion internet. Les autres modes fonctionnent hors ligne une fois la page chargée.
+
+## Le mot de la fin
+
+Ce site a été conçu dans un but éducatif seulement. Les modifications et reprises/améliorations sont le bienvenu.  
