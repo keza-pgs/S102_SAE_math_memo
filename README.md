@@ -28,6 +28,7 @@ Lien vers le site web : https://keza-pgs.github.io/S102_SAE_math_memo/
    - Si tous les tests passent, la fonction est validée automatiquement.
    - Les erreurs (syntaxe, fonction non définie…) sont affichées.
    - « Effacer » vide la saisie.
+5. **Rappel des barèmes**: les barèmes de l'année 2026 (à modifier en fonction des années).
 
 ## Éditeur du test écrit
 
